@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CloudRip 自适应图标背景色（与新图标渐变主色一致） -->
+    <color name="ic_launcher_new_bg">#0E9384</color>
+</resources>
