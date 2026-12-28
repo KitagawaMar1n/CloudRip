@@ -295,7 +295,7 @@ private fun WelcomePage(versionName: String, repo: String) {
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(R.drawable.icon),
+                painter = painterResource(R.drawable.ic_logo_cloudrip),
                 contentDescription = "CloudRip",
                 modifier = Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)),
                 contentScale = ContentScale.Fit,

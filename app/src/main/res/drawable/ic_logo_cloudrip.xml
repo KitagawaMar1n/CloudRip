@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- 背景：青色线性渐变（从 icon 位图采样） -->
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="512"
+                android:endY="512"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF57D0DC" />
+                <item android:offset="0.5" android:color="#FF2BAEB6" />
+                <item android:offset="1" android:color="#FF045D5C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 白色云朵 + 向下箭头（由原图标提取轮廓） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M244,240 L240,243 L239,246 L239,367 L237,368 L207,342 L195,343 L192,347 L192,355 L246,409 L252,414 L257,415 L262,412 L319,355 L319,347 L317,344 L313,342 L304,342 L273,368 L272,367 L272,245 L267,240 Z M435,243 L427,223 L422,215 L411,203 L393,191 L383,187 L370,185 L368,183 L364,169 L357,155 L347,141 L333,128 L324,122 L301,112 L287,109 L275,109 L274,108 L258,109 L244,112 L230,117 L209,129 L191,146 L178,165 L157,166 L137,176 L129,184 L123,193 L118,209 L107,214 L98,220 L87,231 L83,237 L76,253 L74,272 L76,284 L79,293 L84,302 L98,317 L112,325 L131,330 L180,330 L182,329 L183,315 L181,312 L130,311 L123,309 L108,300 L99,289 L95,280 L94,259 L96,253 L102,242 L112,232 L122,226 L133,222 L134,215 L138,204 L141,199 L152,188 L167,182 L179,182 L189,185 L201,164 L217,147 L236,135 L259,128 L288,129 L306,135 L319,143 L332,155 L343,171 L349,186 L351,200 L354,202 L370,203 L379,206 L393,214 L407,229 L415,247 L416,252 L415,274 L410,286 L399,299 L384,308 L374,311 L324,312 L321,315 L321,327 L324,330 L379,329 L396,324 L411,315 L423,303 L432,287 L437,266 L437,255 Z" />
+</vector>

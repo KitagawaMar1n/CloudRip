@@ -16,8 +16,8 @@
     <application
         android:name=".App"
         android:allowBackup="false"
-        android:icon="@drawable/icon"
-        android:roundIcon="@drawable/icon"
+        android:icon="@drawable/ic_logo_cloudrip"
+        android:roundIcon="@drawable/ic_logo_cloudrip"
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true"

@@ -14,14 +14,14 @@ CloudRip 是一个 Android 原生网盘分享链接解析与多线程下载工�
 
 ## 构建
 
-需要 JDK 17 和 Android SDK（compileSdk 36）。
+需要 JDK 17 和 Android SDK（compileSdk 36），用 Android Studio 打开本仓库，或在本机 Gradle 8/9 下执行：
 
 ```bash
-./gradlew assembleDebug
+gradle assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`local.properties` 中写入 `sdk.dir=<你的 Android SDK 路径>`。
+`local.properties` 中写入 `sdk.dir=<你的 Android SDK 路径>`（该文件不入库）。仓库只包含文本源码，图标等资源已改为矢量 drawable（`ic_logo_cloudrip.xml`），克隆后可直接构建。
 
 ## 更新机制
 
