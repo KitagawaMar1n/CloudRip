@@ -1,5 +1,7 @@
 package marin.cloudrip.ui
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -10,13 +12,20 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF006A6A),
@@ -139,10 +148,57 @@ fun <T> pressSpring(): FiniteAnimationSpec<T> = spring(
     stiffness = Spring.StiffnessMedium,
 )
 
+/** 主题偏好：是否跟随系统壁纸取色（Android 12+ Material You） */
+object ThemePrefs {
+    private const val PREFS = "cloudrip_theme"
+    private const val KEY_DYNAMIC = "dynamic_color"
+    private const val KEY_MODE = "theme_mode"
+    private val _dynamic = MutableStateFlow(false)
+    val dynamic: StateFlow<Boolean> = _dynamic
+    /** 0 = 跟随系统，1 = 浅色，2 = 深色 */
+    private val _mode = MutableStateFlow(0)
+    val mode: StateFlow<Int> = _mode
+
+    fun supported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    fun init(ctx: Context) {
+        val sp = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _dynamic.value = sp.getBoolean(KEY_DYNAMIC, false) && supported()
+        _mode.value = sp.getInt(KEY_MODE, 0)
+    }
+
+    fun setMode(ctx: Context, mode: Int) {
+        _mode.value = mode
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_MODE, mode).apply()
+    }
+
+    fun setDynamic(ctx: Context, on: Boolean) {
+        val v = on && supported()
+        _dynamic.value = v
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_DYNAMIC, v).apply()
+    }
+}
+
 @Composable
 fun CloudRipTheme(content: @Composable () -> Unit) {
+    val dynamicOn by ThemePrefs.dynamic.collectAsState()
+    val mode by ThemePrefs.mode.collectAsState()
+    val ctx = LocalContext.current
+    val dark = when (mode) {
+        1 -> false
+        2 -> true
+        else -> isSystemInDarkTheme()
+    }
+    val scheme = when {
+        dynamicOn && ThemePrefs.supported() ->
+            if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> DarkColors
+        else -> LightColors
+    }
     MaterialExpressiveTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = scheme,
         motionScheme = AppMotionScheme,
         shapes = ExpressiveShapes,
         typography = AppTypography,

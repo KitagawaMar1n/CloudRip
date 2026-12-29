@@ -1,5 +1,7 @@
 package marin.cloudrip.download
 
+import marin.cloudrip.ui.g
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -39,10 +41,10 @@ object DownloadNotifier {
             if (nm.getNotificationChannel(CHANNEL_ID) != null) return
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "下载任务",
+                g("下载任务", "Downloads"),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "显示下载进度、完成与失败提醒"
+                description = g("显示下载进度、完成与失败提醒", "Shows download progress, completion, and failure alerts")
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -101,20 +103,20 @@ object DownloadNotifier {
 
         val title = when {
             running.size == 1 -> running.first().fileName
-            running.isNotEmpty() -> "正在下载 ${running.size} 个任务"
-            else -> "等待下载（${queued.size} 个排队）"
+            running.isNotEmpty() -> g("正在下载 ${running.size} 个任务", "Downloading ${running.size} tasks")
+            else -> g("等待下载（${queued.size} 个排队）", "Waiting to download (${queued.size} queued)")
         }
 
         val parts = ArrayList<String>()
         if (totalBytes > 0) {
             parts.add("${formatBytes(doneBytes)} / ${formatBytes(totalBytes)}")
         } else if (doneBytes > 0) {
-            parts.add("已下载 ${formatBytes(doneBytes)}")
+            parts.add(g("已下载 ${formatBytes(doneBytes)}", "Downloaded ${formatBytes(doneBytes)}"))
         }
         if (speed > 0) parts.add("${formatBytes(speed)}/s")
-        if (queued.isNotEmpty() && running.isNotEmpty()) parts.add("排队 ${queued.size}")
-        if (doneCount > 0) parts.add("已完成 $doneCount")
-        val text = if (parts.isEmpty()) "正在准备下载…" else parts.joinToString(" · ")
+        if (queued.isNotEmpty() && running.isNotEmpty()) parts.add(g("排队 ${queued.size}", "${queued.size} queued"))
+        if (doneCount > 0) parts.add(g("已完成 $doneCount", "$doneCount completed"))
+        val text = if (parts.isEmpty()) g("正在准备下载…", "Preparing download…") else parts.joinToString(" · ")
 
         val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download)
@@ -127,7 +129,7 @@ object DownloadNotifier {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, "暂停全部", pauseAllIntent(ctx))
+            .addAction(0, g("暂停全部", "Pause all"), pauseAllIntent(ctx))
 
         if (totalBytes > 0 && !anyUnknown) {
             val max = 1000
@@ -161,7 +163,7 @@ object DownloadNotifier {
         val sizeText = if (done > 0) " · ${formatBytes(done)}" else ""
         val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download_done)
-            .setContentTitle("下载完成")
+            .setContentTitle(g("下载完成", "Download complete"))
             .setContentText(task.fileName + sizeText)
             .setContentIntent(tapIntent(ctx))
             .setAutoCancel(true)
@@ -175,8 +177,8 @@ object DownloadNotifier {
         ensureChannel(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_download)
-            .setContentTitle("下载失败")
-            .setContentText(task.fileName + (task.error?.let { "：$it" } ?: ""))
+            .setContentTitle(g("下载失败", "Download failed"))
+            .setContentText(task.fileName + (task.error?.let { g("：$it", ": $it") } ?: ""))
             .setContentIntent(tapIntent(ctx))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

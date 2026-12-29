@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 下载通知（Android 13+ 运行时申请） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -32,11 +33,36 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+            <!-- 深链：cloudrip://resolve?url=<链接> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cloudrip" />
+            </intent-filter>
             <!-- 系统分享面板「分享到 CloudRip」 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- 用 CloudRip 打开 .torrent 种子文件（自动转成磁力并解析） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-bittorrent" />
+            </intent-filter>
+            <!-- 分享面板把 .torrent 文件分享到 CloudRip -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-bittorrent" />
             </intent-filter>
         </activity>
 
@@ -45,6 +71,53 @@
             android:name=".download.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- 状态栏快捷设置磁贴：一键暂停 / 继续全部下载 -->
+        <service
+            android:name=".download.DownloadTileService"
+            android:icon="@drawable/ic_logo_cloudrip"
+            android:label="CloudRip 下载"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- 悬浮窗速析：屏幕边缘悬浮球，一键解析剪贴板链接 -->
+        <service
+            android:name=".ui.FloatResolveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- 应用内预览：图片 / 视频 / 音频 / 文本 -->
+        <activity
+            android:name=".ui.PreviewActivity"
+            android:exported="false"
+            android:label="预览"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:theme="@style/Theme.CloudRip" />
+
+        <!-- 崩溃展示页 -->
+        <activity
+            android:name=".crash.CrashActivity"
+            android:exported="false"
+            android:label="崩溃信息"
+            android:theme="@style/Theme.CloudRip" />
+
+        <!-- FileProvider：把下载文件 / 备份文件以 content:// 提供给其它应用打开或分享 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- 通知栏「暂停全部」按钮 -->
         <receiver

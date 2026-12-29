@@ -1,5 +1,7 @@
 package marin.cloudrip.core
 
+import marin.cloudrip.ui.g
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -71,18 +73,18 @@ object BaiduApi {
     }
 
     private fun errText(errno: Int, msg: String): String = when (errno) {
-        -6 -> "百度网盘登录态无效或已被风控（errno -6），请重新登录百度账号后再试"
-        105, -9 -> "提取码不正确，请检查后重试"
-        62 -> "访问过于频繁，请稍后再试"
-        140 -> "分享链接无效或已失效"
-        else -> if (msg.isNotBlank()) "$msg（$errno）" else "接口返回错误（$errno）"
+        -6 -> g("百度网盘登录态无效或已被风控（errno -6），请重新登录百度账号后再试", "Baidu Netdisk login is invalid or flagged by risk control (errno -6); sign in to your Baidu account again")
+        105, -9 -> g("提取码不正确，请检查后重试", "Incorrect passcode, please check and try again")
+        62 -> g("访问过于频繁，请稍后再试", "Too many requests, please try again later")
+        140 -> g("分享链接无效或已失效", "Share link is invalid or has expired")
+        else -> if (msg.isNotBlank()) g("$msg（$errno）", "$msg ($errno)") else g("接口返回错误（$errno）", "API returned error ($errno)")
     }
 
     private fun executeJson(req: Request): JSONObject {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             return runCatching { JSONObject(text) }.getOrElse {
-                throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
             }
         }
     }
@@ -127,7 +129,7 @@ object BaiduApi {
         val errno = json.optInt("errno", -1)
         if (errno != 0) throw PanException(errText(errno, json.optString("err_msg")))
         return json.optString("randsk").takeIf { it.isNotBlank() }
-            ?: throw PanException("没有拿到分享提取凭证，请检查提取码")
+            ?: throw PanException(g("没有拿到分享提取凭证，请检查提取码", "No share verification token returned; please check the passcode"))
     }
 
     private fun listSync(surl: String, sekey: String, dir: String, cookie: String, page: Int): JSONObject {
@@ -155,7 +157,7 @@ object BaiduApi {
             throw PanException(
                 when {
                     sekey.isBlank() && errno != -6 ->
-                        "该分享可能需要提取码，请把提取码一起粘贴进来；${errText(errno, msg)}"
+                        g("该分享可能需要提取码，请把提取码一起粘贴进来；${errText(errno, msg)}", "This share may need a passcode; paste it together with the link; ${errText(errno, msg)}")
                     else -> errText(errno, msg)
                 }
             )
@@ -176,7 +178,7 @@ object BaiduApi {
             out.add(
                 PanFile(
                     fid = if (isDir) path else o.optString("fs_id"),
-                    name = o.optString("server_filename").ifBlank { "未命名" },
+                    name = o.optString("server_filename").ifBlank { g("未命名", "Unnamed") },
                     size = o.optLong("size", 0L),
                     isDir = isDir,
                     fidToken = "",
@@ -193,7 +195,7 @@ object BaiduApi {
         val files = parseFiles(json)
         PanApi.ShareData(
             stoken = sekey,
-            title = json.optString("title").ifBlank { "百度网盘分享" },
+            title = json.optString("title").ifBlank { g("百度网盘分享", "Baidu Netdisk share") },
             files = files,
             total = files.size,
         )
@@ -256,15 +258,15 @@ object BaiduApi {
             throw PanException(
                 when {
                     errno == 12 || errno == 200252 || json.optString("show_msg").contains("空间") ->
-                        "百度网盘空间不足，无法转存取链"
-                    else -> "转存失败：${json.optString("show_msg").ifBlank { errText(errno, json.optString("errmsg")) }}"
+                        g("百度网盘空间不足，无法转存取链", "Not enough Baidu Netdisk space to save and get the link")
+                    else -> g("转存失败：${json.optString("show_msg").ifBlank { errText(errno, json.optString("errmsg")) }}", "Save failed: ${json.optString("show_msg").ifBlank { errText(errno, json.optString("errmsg")) }}")
                 }
             )
         }
         val first = json.optJSONObject("extra")?.optJSONArray("list")?.optJSONObject(0)
         val newFsId = first?.optString("to_fs_id").orEmpty()
         val newPath = first?.optString("to").orEmpty()
-        if (newFsId.isBlank()) throw PanException("转存成功但没有拿到文件信息")
+        if (newFsId.isBlank()) throw PanException(g("转存成功但没有拿到文件信息", "Saved successfully but got no file info"))
         return newFsId to newPath.ifBlank { "$toDir/" }
     }
 
@@ -274,9 +276,9 @@ object BaiduApi {
         val req = Request.Builder().url(url).header("Cookie", cookie).header("User-Agent", UA_WEB).get().build()
         val json = executeJson(req)
         val errno = json.optInt("errno", -1)
-        if (errno != 0) throw PanException("取下载地址失败：${errText(errno, json.optString("errmsg"))}")
+        if (errno != 0) throw PanException(g("取下载地址失败：${errText(errno, json.optString("errmsg"))}", "Failed to get download URL: ${errText(errno, json.optString("errmsg"))}"))
         return json.optJSONArray("info")?.optJSONObject(0)?.optString("dlink").orEmpty()
-            .takeIf { it.isNotBlank() } ?: throw PanException("没有拿到下载地址")
+            .takeIf { it.isNotBlank() } ?: throw PanException(g("没有拿到下载地址", "No download URL returned"))
     }
 
     private fun deleteFile(path: String, cookie: String, bdstoken: String) {
@@ -295,25 +297,31 @@ object BaiduApi {
     suspend fun downloadUrl(surl: String, sekey: String, file: PanFile, cookie: String): PanApi.DownloadLink =
         withContext(Dispatchers.IO) {
             val c = sanitizeCookie(cookie)
-            if (!isValidCookie(c)) throw PanException("需要登录百度网盘账号后才能取下载直链（到「账号」页登录）")
+            if (!isValidCookie(c)) throw PanException(g("需要登录百度网盘账号后才能取下载直链（到「账号」页登录）", "Sign in to your Baidu Netdisk account to get a direct download link (on the Account tab)"))
             val token = bdstokenOf(c)
-            if (token.isBlank()) throw PanException("百度登录态已失效，请重新登录百度账号")
+            if (token.isBlank()) throw PanException(g("百度登录态已失效，请重新登录百度账号", "Baidu login has expired, please sign in to your Baidu account again"))
             var meta = shareMeta[surl]
             if (meta == null) {
                 listSync(surl, sekey, "/", c, 1)
                 meta = shareMeta[surl]
             }
-            val (shareId, uk) = meta ?: throw PanException("没有拿到分享信息，请重新解析分享链接")
+            val (shareId, uk) = meta ?: throw PanException(g("没有拿到分享信息，请重新解析分享链接", "No share info returned, please resolve the share link again"))
             // 临时目录：已存在时创建会失败，不影响后面的转存
             createDir(TEMP_DIR, c, token)
             val (newFsId, newPath) = transfer(surl, shareId, uk, sekey, file.fid, TEMP_DIR, c, token)
             try {
                 val dlink = fileMetasDlink(newFsId, c, token)
+                // P2P 加速（可在设置页关闭）：用 locatedownload 动态签名换 P2P 快照，失败回退 filemetas dlink
+                val p2pOn = runCatching { marin.cloudrip.download.DownloadEngine.baiduP2p }.getOrDefault(true)
+                val loc = if (p2pOn) {
+                    runCatching { BaiduP2pLocator.locate(newPath, newFsId, c, file.size) }.getOrNull()
+                } else null
+                val specUrl = loc?.specUrl?.takeIf { it.isNotBlank() }
                 PanApi.DownloadLink(
-                    url = dlink,
+                    url = specUrl ?: dlink,
                     headers = mapOf(
                         "Cookie" to c,
-                        "User-Agent" to UA_NETDISK,
+                        "User-Agent" to if (specUrl != null) BaiduConstants.UA_P2SP else UA_NETDISK,
                         "Referer" to "https://pan.baidu.com/",
                     ),
                 )

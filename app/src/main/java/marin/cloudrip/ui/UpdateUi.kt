@@ -37,14 +37,14 @@ fun UpdateDialog(
     release: UpdateChecker.Release,
     currentVersion: String,
     onDismiss: () -> Unit,
-    dismissText: String = "稍后",
+    dismissText: String = g("稍后", "Later"),
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val target = release.apkUrl ?: release.pageUrl
     val notes = release.notes.trim().let { if (it.length > 700) it.take(700) + "…" else it }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("发现新版本 ${release.tag}") },
+        title = { Text(tr("发现新版本 ${release.tag}", "New version ${release.tag}")) },
         text = {
             Column(
                 modifier = Modifier
@@ -52,7 +52,7 @@ fun UpdateDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Text(
-                    text = "当前版本 v$currentVersion → 最新版本 ${release.tag}",
+                    text = tr("当前版本 v$currentVersion → 最新版本 ${release.tag}", "Current v$currentVersion → Latest ${release.tag}"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -78,7 +78,7 @@ fun UpdateDialog(
             TextButton(onClick = {
                 openInBrowser(context, target)
                 onDismiss()
-            }) { Text("去下载") }
+            }) { Text(tr("去下载", "Download")) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(dismissText) }

@@ -1,12 +1,18 @@
 # CloudRip
 
+> 当前版本：**1.0.0**（versionCode 11）
+
 CloudRip 是一个 Android 原生网盘分享链接解析与多线程下载工具（包名 `marin.cloudrip`），使用 Kotlin + Jetpack Compose（Material 3 Expressive）独立实现。
 
 ## 功能
 
-- **网盘分享解析**：夸克网盘、UC 网盘、迅雷云盘、百度网盘、123 云盘、139 云盘（支持提取码自动识别、目录浏览、多选下载）
+- **网盘分享解析**：夸克网盘、UC 网盘、迅雷云盘、百度网盘、123 云盘、139 云盘、115 网盘、光雅、蓝奏云（支持提取码自动识别、目录浏览、多选下载、中转/直链）
 - **视频平台解析**：抖音、快手、哔哩哔哩、小红书
-- **下载引擎**：HTTP Range 多线程分片 + 断点续传 + 自动重试 + 并发任务队列
+- **下载引擎**：HTTP Range 多线程分片 + 断点续传 + 自动重试 + 并发任务队列 + 百度 P2P 下载 + Gopeed 内核（在线获取或导入 AAR）
+- **视频解析**：抖音 / 快手 / 哔哩哔哩 / 小红书无水印解析
+- **多语言与主题**：简体中文 / English，Material 3 动态取色与深浅色主题
+- **悬浮窗速析**：复制链接后悬浮球一键解析（需悬浮窗权限）
+- **多 Agent 生态/公告**：GitHub 仓库公告（ANNOUNCEMENT.md，多源回退 + 本地缓存），设置页可手动查看
 - **账号管理**：独立「账号」Tab，应用内 WebView 登录，Cookie / 凭证只保存在本机
 - **下载通知**：前台服务（dataSync）常驻聚合进度通知，完成 / 失败单独提醒，通知栏可「暂停全部」
 - **首次启动引导**：欢迎页 / 用户协议 / 权限准备（通知、后台运行、存储权限），流体渐变背景 + 弹性动画
@@ -21,7 +27,7 @@ gradle assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`local.properties` 中写入 `sdk.dir=<你的 Android SDK 路径>`（该文件不入库）。仓库只包含文本源码，图标等资源已改为矢量 drawable（`ic_logo_cloudrip.xml`），克隆后可直接构建。
+`local.properties` 中写入 `sdk.dir=<你的 Android SDK 路径>`（该文件不入库）。仓库包含完整源码及构建所需资源（`app/libs/gopeed-classes.jar`、`app/src/main/res/drawable-nodpi/support_qr.png`），克隆后可直接构建。
 
 ## 更新机制
 

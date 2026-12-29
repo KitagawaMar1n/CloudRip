@@ -1,5 +1,7 @@
 package marin.cloudrip.core
 
+import marin.cloudrip.ui.g
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -74,7 +76,7 @@ object Pan123Api {
     /** 账号密码登录 → authorToken */
     suspend fun login(account: String, password: String): String = withContext(Dispatchers.IO) {
         val passport = account.trim()
-        if (passport.isEmpty() || password.isEmpty()) throw PanException("请输入 123 云盘账号和密码")
+        if (passport.isEmpty() || password.isEmpty()) throw PanException(g("请输入 123 云盘账号和密码", "Enter your 123 Pan account and password"))
         val body = JSONObject()
             .put("passport", passport)
             .put("password", password)
@@ -94,7 +96,7 @@ object Pan123Api {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             val json = runCatching { JSONObject(text) }.getOrElse {
-                throw PanException("登录失败：服务器返回异常（HTTP ${resp.code}）")
+                throw PanException(g("登录失败：服务器返回异常（HTTP ${resp.code}）", "Sign-in failed: server returned an error (HTTP ${resp.code})"))
             }
             val code = json.optInt("code", -1)
             val token = json.optJSONObject("data")?.optString("token").orEmpty()
@@ -104,7 +106,7 @@ object Pan123Api {
                 when {
                     msg.contains("密码") || msg.contains("账号") -> msg
                     msg.isNotBlank() -> msg
-                    else -> "登录失败（$code）"
+                    else -> g("登录失败（$code）", "Sign-in failed ($code)")
                 }
             )
         }
@@ -124,22 +126,22 @@ object Pan123Api {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             val json = runCatching { JSONObject(text) }.getOrElse {
-                throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
             }
             val code = json.optInt("code", -1)
             if (code != 0) {
                 val msg = json.optString("message")
                 throw PanException(
                     when {
-                        msg.contains("提取码") || msg.contains("密码") -> "提取码不正确，请检查后重试"
-                        msg.contains("分享") && (msg.contains("不存在") || msg.contains("失效")) -> "分享不存在或已失效"
+                        msg.contains("提取码") || msg.contains("密码") -> g("提取码不正确，请检查后重试", "Incorrect passcode, please check and try again")
+                        msg.contains("分享") && (msg.contains("不存在") || msg.contains("失效")) -> g("分享不存在或已失效", "Share does not exist or has expired")
                         msg.isNotBlank() -> msg
-                        else -> "接口返回错误（$code）"
+                        else -> g("接口返回错误（$code）", "API returned error ($code)")
                     }
                 )
             }
-            val data = json.optJSONObject("data") ?: throw PanException("返回数据为空")
-            if (data.optBoolean("Expired", false)) throw PanException("分享已过期或已失效")
+            val data = json.optJSONObject("data") ?: throw PanException(g("返回数据为空", "Empty response data"))
+            if (data.optBoolean("Expired", false)) throw PanException(g("分享已过期或已失效", "Share has expired or is invalid"))
             val arr = data.optJSONArray("InfoList") ?: JSONArray()
             val files = ArrayList<PanFile>(arr.length())
             for (i in 0 until arr.length()) {
@@ -148,7 +150,7 @@ object Pan123Api {
                 files.add(
                     PanFile(
                         fid = fid,
-                        name = o.optString("FileName").ifBlank { "未命名" },
+                        name = o.optString("FileName").ifBlank { g("未命名", "Unnamed") },
                         size = o.optLong("Size", 0L),
                         isDir = o.optInt("Type", 0) == 1,
                         fidToken = "${o.optString("S3KeyFlag")}|${o.optString("Etag")}|${o.optString("StorageNode")}",
@@ -175,7 +177,7 @@ object Pan123Api {
         }
         PanApi.ShareData(
             stoken = "",
-            title = "123 云盘分享",
+            title = g("123 云盘分享", "123 Pan share"),
             files = all,
             total = all.size,
         )
@@ -198,7 +200,7 @@ object Pan123Api {
     /** 取分享文件直链（需要 authorToken） */
     suspend fun downloadUrl(shareKey: String, file: PanFile, token: String): PanApi.DownloadLink =
         withContext(Dispatchers.IO) {
-            if (token.isBlank()) throw PanException("需要登录 123 云盘账号后才能取下载直链（到「账号」页登录）")
+            if (token.isBlank()) throw PanException(g("需要登录 123 云盘账号后才能取下载直链（到「账号」页登录）", "Sign in to your 123 Pan account to get a direct download link (on the Account tab)"))
             val parts = file.fidToken.split("|")
             val s3KeyFlag = parts.getOrNull(0).orEmpty()
             val etag = parts.getOrNull(1).orEmpty()
@@ -226,23 +228,23 @@ object Pan123Api {
             val rawUrl = client.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(text) }.getOrElse {
-                    throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                    throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
                 }
                 val code = json.optInt("code", -1)
                 if (code != 0) {
                     val msg = json.optString("message")
                     throw PanException(
                         when {
-                            code == 5112 -> "需要登录 123 云盘账号后才能取下载直链（到「账号」页登录）"
-                            msg.contains("提取码") || msg.contains("密码") -> "提取码不正确"
+                            code == 5112 -> g("需要登录 123 云盘账号后才能取下载直链（到「账号」页登录）", "Sign in to your 123 Pan account to get a direct download link (on the Account tab)")
+                            msg.contains("提取码") || msg.contains("密码") -> g("提取码不正确", "Incorrect passcode")
                             msg.isNotBlank() -> msg
-                            else -> "取下载链接失败（$code）"
+                            else -> g("取下载链接失败（$code）", "Failed to get download URL ($code)")
                         }
                     )
                 }
                 json.optJSONObject("data")?.optString("DownloadURL").orEmpty()
             }
-            if (rawUrl.isBlank()) throw PanException("没有拿到下载地址")
+            if (rawUrl.isBlank()) throw PanException(g("没有拿到下载地址", "No download URL returned"))
             val decoded = decodeDownloadUrl(rawUrl) ?: rawUrl
             val finalUrl = followRedirect(decoded)
             PanApi.DownloadLink(

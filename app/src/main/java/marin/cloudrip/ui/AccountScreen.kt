@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,8 @@ import marin.cloudrip.core.SessionStore
 @Composable
 fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
     val context = LocalContext.current
+    val isZh = LocalAppZh.current
+    fun tt(zh: String, en: String): String = if (isZh) zh else en
     val scope = rememberCoroutineScope()
     var bump by remember { mutableIntStateOf(0) }
     var login123 by remember { mutableStateOf(false) }
@@ -75,6 +78,7 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
     var pwd123 by remember { mutableStateOf("") }
     var busy123 by remember { mutableStateOf(false) }
     var err123 by remember { mutableStateOf<String?>(null) }
+    val sessionRev by SessionStore.revision.collectAsState()
 
     Column(
         modifier = Modifier
@@ -84,18 +88,30 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
             .padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PageTitle("账号", "登录网盘账号后即可取下载直链")
+        PageTitle(tr("账号", "Account"), tr("登录网盘账号后即可取下载直链", "Sign in to cloud drives to get direct download links"))
         Spacer(Modifier.size(2.dp))
 
-        AccountCard(Platform.QUARK, loginVersion + bump, onLogin = { onLogin(Platform.QUARK) })
-        AccountCard(Platform.UC, loginVersion + bump, onLogin = { onLogin(Platform.UC) })
-        AccountCard(Platform.PAN123, loginVersion + bump, onLogin = {
+        AccountCard(Platform.QUARK, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.QUARK) })
+        AccountCard(Platform.UC, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.UC) })
+        AccountCard(Platform.PAN123, loginVersion + bump + sessionRev, onLogin = {
             err123 = null
             login123 = true
         })
-        AccountCard(Platform.C139, loginVersion + bump, onLogin = { onLogin(Platform.C139) })
-        AccountCard(Platform.BAIDU, loginVersion + bump, onLogin = { onLogin(Platform.BAIDU) })
-        AccountCard(Platform.XUNLEI, loginVersion + bump, onLogin = { onLogin(Platform.XUNLEI) })
+        AccountCard(Platform.C139, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.C139) })
+        AccountCard(Platform.BAIDU, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.BAIDU) })
+        AccountCard(Platform.XUNLEI, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.XUNLEI) })
+        AccountCard(Platform.PAN115, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.PAN115) })
+        AccountCard(Platform.GUANGYA, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.GUANGYA) })
+        AccountCard(Platform.ILANZOU, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.ILANZOU) })
+        AccountCard(Platform.LANZOU, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.LANZOU) })
+        Spacer(Modifier.size(2.dp))
+        Text(
+            tr("视频平台（登录后提升解析能力 / 画质）", "Video platforms (sign in for better resolution)"),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        AccountCard(Platform.BILIBILI, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.BILIBILI) })
+        AccountCard(Platform.XHS, loginVersion + bump + sessionRev, onLogin = { onLogin(Platform.XHS) })
 
         Spacer(Modifier.size(2.dp))
 
@@ -115,12 +131,20 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
                     modifier = Modifier.padding(top = 2.dp, end = 12.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("关于账号登录", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("关于账号登录", "About account sign-in"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "所有网盘的分享文件列表不登录也能浏览，但取下载直链需要账号登录。" +
-                            "夸克 / UC / 139 / 百度 / 迅雷 都在应用内网页登录，123 用账号密码登录；" +
-                            "迅雷和百度的直链通过「转存到临时目录再取链、取完自动清理」实现。" +
-                            "账号信息只保存在本机，退出即清除。",
+                        tr(
+                            "所有网盘的分享文件列表不登录也能浏览，但取下载直链需要账号登录。" +
+                                "夸克 / UC / 139 / 百度 / 迅雷 / 115 都在应用内网页登录，123 / 光鸭 用账号密码或短信登录；" +
+                                "115 / 迅雷 / 百度 / 光鸭的大文件或受限分享直链通过「转存到临时目录再取链、取完自动清理」实现；" +
+                                "蓝奏云 / 蓝奏优享匿名即可取链，光鸭普通分享也可匿名取链（受限分享需登录）。" +
+                                "账号信息只保存在本机，退出即清除。",
+                            "Shared file lists are viewable without signing in, but direct download links require an account. " +
+                                "Quark / UC / 139 / Baidu / Xunlei / 115 sign in via in-app web login; 123 / GuangYa use password or SMS. " +
+                                "Large or restricted links on 115 / Xunlei / Baidu / GuangYa are resolved by saving to a temp folder then cleaned up automatically. " +
+                                "Lanzou / Lanzou Pro and normal GuangYa shares work anonymously (restricted shares require sign-in). " +
+                                "Credentials stay on this device only and are removed on sign-out.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -132,11 +156,11 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
     if (login123) {
         AlertDialog(
             onDismissRequest = { if (!busy123) login123 = false },
-            title = { Text("登录 123 云盘") },
+            title = { Text(tr("登录 123 云盘", "Sign in to 123 Pan")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "使用 123 云盘账号密码登录（手机号或邮箱 + 密码），登录成功后用于取分享文件的下载直链。",
+                        tr("使用 123 云盘账号密码登录（手机号或邮箱 + 密码），登录成功后用于取分享文件的下载直链。", "Sign in with your 123 Pan phone/email and password; used to resolve direct download links for shared files."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -144,14 +168,14 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
                         value = acc123,
                         onValueChange = { acc123 = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("手机号 / 邮箱") },
+                        label = { Text(tr("手机号 / 邮箱", "Phone / Email")) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = pwd123,
                         onValueChange = { pwd123 = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("密码") },
+                        label = { Text(tr("密码", "Password")) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -175,18 +199,18 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
                                     login123 = false
                                     pwd123 = ""
                                     bump++
-                                    Toast.makeText(context, "123 云盘已登录", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tt("123 云盘已登录", "Signed in to 123 Pan"), Toast.LENGTH_SHORT).show()
                                 }
                                 .onFailure {
                                     busy123 = false
-                                    err123 = it.message ?: "登录失败"
+                                    err123 = it.message ?: tt("登录失败", "Sign-in failed")
                                 }
                         }
                     },
-                ) { Text(if (busy123) "登录中…" else "登录") }
+                ) { Text(if (busy123) tr("登录中…", "Signing in…") else tr("登录", "Sign in")) }
             },
             dismissButton = {
-                TextButton(enabled = !busy123, onClick = { login123 = false }) { Text("取消") }
+                TextButton(enabled = !busy123, onClick = { login123 = false }) { Text(tr("取消", "Cancel")) }
             },
         )
     }
@@ -194,12 +218,18 @@ fun AccountScreen(loginVersion: Int, onLogin: (Platform) -> Unit) {
 }
 
 private fun badgeText(platform: Platform): String = when (platform) {
-    Platform.QUARK -> "夸"
+    Platform.QUARK -> g("夸", "Q")
     Platform.UC -> "UC"
     Platform.PAN123 -> "123"
     Platform.C139 -> "139"
-    Platform.BAIDU -> "百"
-    Platform.XUNLEI -> "迅"
+    Platform.BAIDU -> g("百", "BD")
+    Platform.XUNLEI -> g("迅", "XL")
+    Platform.PAN115 -> "115"
+    Platform.GUANGYA -> g("鸭", "GY")
+    Platform.ILANZOU -> g("优", "LP")
+    Platform.LANZOU -> g("蓝", "LZ")
+    Platform.BILIBILI -> "B"
+    Platform.XHS -> g("红", "XHS")
     else -> platform.label.take(2)
 }
 
@@ -207,6 +237,7 @@ private fun badgeText(platform: Platform): String = when (platform) {
 private fun AccountCard(platform: Platform, loginVersion: Int, onLogin: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     val loggedIn = remember(platform, tick, loginVersion) { SessionStore.isLoggedIn(platform) }
+    val accountCount = remember(platform, tick, loginVersion) { SessionStore.accounts(platform).size }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -267,7 +298,7 @@ private fun AccountCard(platform: Platform, loginVersion: Int, onLogin: () -> Un
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(platform.label, style = MaterialTheme.typography.titleMedium)
+                Text(platformName(platform), style = MaterialTheme.typography.titleMedium)
                 AnimatedContent(
                     targetState = loggedIn,
                     transitionSpec = {
@@ -278,9 +309,9 @@ private fun AccountCard(platform: Platform, loginVersion: Int, onLogin: () -> Un
                 ) { on ->
                     Text(
                         when {
-                            on -> "已登录 · 点击可重新登录"
-                            on -> "已登录 · 点击可重新登录/退出"
-                            else -> "未登录 · 点击登录"
+                            on && accountCount > 1 -> tr("已登录 · $accountCount 个账号 · 点击切换/重新登录", "Signed in · $accountCount accounts · tap to switch / sign in again")
+                            on -> tr("已登录 · 点击可重新登录", "Signed in · tap to sign in again")
+                            else -> tr("未登录 · 点击登录", "Not signed in · tap to sign in")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -292,7 +323,7 @@ private fun AccountCard(platform: Platform, loginVersion: Int, onLogin: () -> Un
                     SessionStore.clear(platform)
                     tick++
                 }) {
-                    Text("退出")
+                    Text(tr("退出", "Sign out"))
                 }
             } else {
                 Icon(

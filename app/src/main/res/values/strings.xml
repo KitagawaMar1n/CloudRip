@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CloudRip</string>
+    <string name="shortcut_resolve_short">解析链接</string>
+    <string name="shortcut_resolve_long">粘贴链接解析下载</string>
+    <string name="shortcut_downloads_short">下载列表</string>
+    <string name="shortcut_downloads_long">打开 CloudRip 下载列表</string>
 </resources>

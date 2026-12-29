@@ -1,5 +1,8 @@
 package marin.cloudrip.core
 
+import marin.cloudrip.ui.g
+import marin.cloudrip.ui.platformNamePlain
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -79,6 +82,8 @@ object PanApi {
     data class DownloadLink(
         val url: String,
         val headers: Map<String, String>,
+        /** 非空 = 光鸭受限分享转存产生的临时目录 id，下载完成后由下载引擎自动删除 */
+        val cleanupFid: String = "",
     )
 
     private fun host(platform: Platform): String = when (platform) {
@@ -117,12 +122,12 @@ object PanApi {
             client.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(text) }.getOrElse {
-                    throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                    throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
                 }
                 ensureOk(json)
-                val data = json.optJSONObject("data") ?: throw PanException("返回数据为空")
+                val data = json.optJSONObject("data") ?: throw PanException(g("返回数据为空", "Empty response data"))
                 val stoken = data.optString("stoken")
-                val title = data.optString("title").ifBlank { "分享" }
+                val title = data.optString("title").ifBlank { g("分享", "Share") }
                 val page = detailPage(platform, pwdId, stoken, "0", 1)
                 ShareData(stoken, title, page.first, page.second)
             }
@@ -166,7 +171,7 @@ object PanApi {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             val json = runCatching { JSONObject(text) }.getOrElse {
-                throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
             }
             ensureOk(json)
             val data = json.optJSONObject("data") ?: return emptyList<PanFile>() to 0
@@ -177,7 +182,7 @@ object PanApi {
                 files.add(
                     PanFile(
                         fid = o.optString("fid"),
-                        name = o.optString("file_name").ifBlank { "未命名" },
+                        name = o.optString("file_name").ifBlank { g("未命名", "Unnamed") },
                         size = o.optLong("size", 0L),
                         isDir = o.optBoolean("dir", false),
                         fidToken = o.optString("share_fid_token"),
@@ -243,15 +248,15 @@ object PanApi {
                 .firstOrNull { it.startsWith("__pugs=") && it.length > "__pugs=".length }
             val text = resp.body?.string().orEmpty()
             val json = runCatching { JSONObject(text) }.getOrElse {
-                throw PanException("服务器返回异常（HTTP ${resp.code}），可能触发了风控，请稍后再试")
+                throw PanException(g("服务器返回异常（HTTP ${resp.code}），可能触发了风控，请稍后再试", "Server returned an error (HTTP ${resp.code}); risk control may have triggered, please try again later"))
             }
             val code = json.optInt("code")
             val ok = json.optInt("status") == 200 || code == 0
             if (!ok) throw PanException(downloadErrorMessage(platform, code, json.optString("message")))
-            val arr = json.optJSONArray("data") ?: throw PanException("没有拿到下载地址")
-            val first = arr.optJSONObject(0) ?: throw PanException("没有拿到下载地址")
+            val arr = json.optJSONArray("data") ?: throw PanException(g("没有拿到下载地址", "No download URL returned"))
+            val first = arr.optJSONObject(0) ?: throw PanException(g("没有拿到下载地址", "No download URL returned"))
             val dl = first.optString("download_url")
-            if (!dl.startsWith("http")) throw PanException("没有拿到下载地址")
+            if (!dl.startsWith("http")) throw PanException(g("没有拿到下载地址", "No download URL returned"))
 
             val usedCookie: String
             if (loggedIn) {
@@ -291,15 +296,15 @@ object PanApi {
     /** 取链接口的错误码 → 人话 */
     private fun downloadErrorMessage(platform: Platform, code: Int, msg: String): String = when {
         code == 31001 || msg.contains("require login", true) ->
-            "需要登录${platform.label}账号后才能下载（点上方「去登录」）"
+            g("需要登录${platformNamePlain(platform)}账号后才能下载（点上方「去登录」）", "Sign in to your ${platformNamePlain(platform)} account to download (tap Sign in above)")
         code == 23018 ->
-            "这个文件超过未登录下载的大小上限（约 50MB），登录${platform.label}账号后再试"
+            g("这个文件超过未登录下载的大小上限（约 50MB），登录${platformNamePlain(platform)}账号后再试", "This file exceeds the guest download size limit (about 50MB); sign in to ${platformNamePlain(platform)} and try again")
         code == 14001 || code == 41020 ->
-            "分享凭证已失效，请重新解析分享链接"
+            g("分享凭证已失效，请重新解析分享链接", "Share token has expired, please resolve the share link again")
         msg.contains("分享不存在", true) || msg.contains("not exist", true) ->
-            "分享不存在或已失效"
-        msg.isNotBlank() -> "$msg（$code）"
-        else -> "取下载链接失败（$code）"
+            g("分享不存在或已失效", "Share does not exist or has expired")
+        msg.isNotBlank() -> g("$msg（$code）", "$msg ($code)")
+        else -> g("取下载链接失败（$code）", "Failed to get download URL ($code)")
     }
 
     /** 统一错误文案：把网盘接口的错误码翻成人话 */
@@ -310,13 +315,13 @@ object PanApi {
         throw PanException(
             when {
                 code == 31001 || msg.contains("require login", true) ->
-                    "需要登录网盘账号后才能取下载链接（设置 → 网盘账号）"
+                    g("需要登录网盘账号后才能取下载链接（设置 → 网盘账号）", "Sign in to your cloud drive account to get a download URL (Settings → Cloud accounts)")
                 msg.contains("分享不存在", true) || msg.contains("not exist", true) ->
-                    "分享不存在或已失效"
+                    g("分享不存在或已失效", "Share does not exist or has expired")
                 msg.contains("密码", true) || msg.contains("passcode", true) ->
-                    "提取码不正确"
-                msg.isNotBlank() -> "$msg（$code）"
-                else -> "接口返回错误（$code）"
+                    g("提取码不正确", "Incorrect passcode")
+                msg.isNotBlank() -> g("$msg（$code）", "$msg ($code)")
+                else -> g("接口返回错误（$code）", "API returned error ($code)")
             }
         )
     }

@@ -317,7 +317,7 @@ private fun WelcomePage(versionName: String, repo: String) {
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "全网盘分享链接解析\n多线程极速下载，一个应用全搞定",
+            text = tr("全网盘分享链接解析\n多线程极速下载，一个应用全搞定", "Resolve share links from any cloud drive\nFast multi-thread downloads, all in one app"),
             style = MaterialTheme.typography.bodyLarge,
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -331,9 +331,11 @@ private fun WelcomePage(versionName: String, repo: String) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf(
-                "夸克网盘", "UC网盘", "迅雷云盘", "百度网盘", "123云盘", "139云盘",
-                "抖音", "快手", "哔哩哔哩", "小红书",
-            ).forEach { FactChip(it) }
+                marin.cloudrip.core.Platform.QUARK, marin.cloudrip.core.Platform.UC, marin.cloudrip.core.Platform.XUNLEI,
+                marin.cloudrip.core.Platform.BAIDU, marin.cloudrip.core.Platform.PAN123, marin.cloudrip.core.Platform.C139,
+                marin.cloudrip.core.Platform.DOUYIN, marin.cloudrip.core.Platform.KUAISHOU, marin.cloudrip.core.Platform.BILIBILI,
+                marin.cloudrip.core.Platform.XHS,
+            ).forEach { FactChip(platformName(it)) }
         }
 
         Spacer(Modifier.height(22.dp))
@@ -364,7 +366,7 @@ private fun WelcomePage(versionName: String, repo: String) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "检查更新 · 反馈问题（仓库可在设置中修改）",
+                        text = tr("检查更新 · 反馈问题（仓库可在设置中修改）", "Check for updates · Report issues (repo editable in Settings)"),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
@@ -402,11 +404,11 @@ private fun FactChip(text: String) {
 private fun TermsPage() {
     val cs = MaterialTheme.colorScheme
     val items = listOf(
-        "本地工具" to "CloudRip 只提供分享链接解析与下载能力，不存储、不上传你的网盘文件；登录 Cookie 仅保存在本机，退出登录或卸载应用即清除。",
-        "版权声明" to "所有解析到的文件版权归原权利人所有，请仅用于个人学习、备份等合法用途，切勿用于侵权传播或任何商业用途。",
-        "使用规范" to "请遵守你所在地区的法律法规以及各网盘、视频平台的服务条款；因滥用导致的账号受限、封禁或其他责任由使用者自行承担。",
-        "服务现状" to "第三方平台接口随时可能调整，本软件按“现状”提供，不保证所有链接都能解析或下载成功。",
-        "开源致谢" to "功能设计参考了 YunX 等开源项目，界面与代码为独立实现。",
+        tr("本地工具", "Local tool") to tr("CloudRip 只提供分享链接解析与下载能力，不存储、不上传你的网盘文件；登录 Cookie 仅保存在本机，退出登录或卸载应用即清除。", "CloudRip only resolves and downloads share links. Your cloud drive files are never stored or uploaded; login cookies stay on this device and are cleared when you log out or uninstall the app."),
+        tr("版权声明", "Copyright") to tr("所有解析到的文件版权归原权利人所有，请仅用于个人学习、备份等合法用途，切勿用于侵权传播或任何商业用途。", "All resolved files belong to their rightful owners. Use them only for legal purposes such as personal study or backup, and never for infringement or commercial use."),
+        tr("使用规范", "Terms of use") to tr("请遵守你所在地区的法律法规以及各网盘、视频平台的服务条款；因滥用导致的账号受限、封禁或其他责任由使用者自行承担。", "Please follow local laws and the terms of each cloud drive and video platform. Any account restrictions, bans, or other consequences from misuse are the user's own responsibility."),
+        tr("服务现状", "Service status") to tr("第三方平台接口随时可能调整，本软件按“现状”提供，不保证所有链接都能解析或下载成功。", "Third-party platform APIs may change at any time. This software is provided \"as is\", without guarantee that every link can be resolved or downloaded."),
+        tr("开源致谢", "Open-source credits") to tr("功能设计参考了 YunX 等开源项目，界面与代码为独立实现。", "Feature design is inspired by open-source projects such as YunX; the UI and code are an independent implementation."),
     )
 
     Column(
@@ -417,14 +419,14 @@ private fun TermsPage() {
     ) {
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "用户协议与免责声明",
+            text = tr("用户协议与免责声明", "User Agreement & Disclaimer"),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "使用前请仔细阅读以下条款，点击「下一步」继续即表示你已阅读并同意全部内容。",
+            text = tr("使用前请仔细阅读以下条款，点击「下一步」继续即表示你已阅读并同意全部内容。", "Please read the following terms carefully. Tapping Next means you have read and agree to all of them."),
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
         )
@@ -515,7 +517,7 @@ private fun PermissionPage(
     ) {
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "权限准备",
+            text = tr("权限准备", "Permissions"),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
@@ -523,9 +525,9 @@ private fun PermissionPage(
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (storageRequired) {
-                "为了下载稳定、完成后能及时提醒你，请开启以下权限；其中通知和后台运行可跳过，存储权限在 Android 9 及以下必须授权。"
+                tr("为了下载稳定、完成后能及时提醒你，请开启以下权限；其中通知和后台运行可跳过，存储权限在 Android 9 及以下必须授权。", "For reliable downloads and completion alerts, please enable the permissions below. Notifications and background running are optional; storage is required on Android 9 and below.")
             } else {
-                "为了下载稳定、完成后能及时提醒你，建议开启以下权限；通知和后台运行可以跳过，稍后也能在设置里调整。"
+                tr("为了下载稳定、完成后能及时提醒你，建议开启以下权限；通知和后台运行可以跳过，稍后也能在设置里调整。", "For reliable downloads and completion alerts, we recommend enabling the permissions below. Notifications and background running are optional and can be changed later in Settings.")
             },
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
@@ -536,11 +538,11 @@ private fun PermissionPage(
         // 1) 通知权限
         PermissionCard(
             icon = Icons.Outlined.Notifications,
-            title = "通知权限",
-            desc = "下载进度常驻通知栏，下载完成 / 失败时提醒你。",
+            title = tr("通知权限", "Notifications"),
+            desc = tr("下载进度常驻通知栏，下载完成 / 失败时提醒你。", "Show download progress in the notification bar and notify you on completion or failure."),
             granted = notificationsEnabled,
-            grantedText = "已开启",
-            actionText = if (Permissions.canRequestNotifications(context)) "去开启" else "去设置",
+            grantedText = tr("已开启", "Enabled"),
+            actionText = if (Permissions.canRequestNotifications(context)) tr("去开启", "Enable") else tr("去设置", "Open settings"),
             onAction = {
                 if (Permissions.canRequestNotifications(context)) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -554,11 +556,11 @@ private fun PermissionPage(
         // 2) 后台运行
         PermissionCard(
             icon = Icons.Outlined.BatteryChargingFull,
-            title = "后台运行",
-            desc = "将 CloudRip 加入电池优化白名单，锁屏或切到后台时下载不被系统冻结。",
+            title = tr("后台运行", "Background running"),
+            desc = tr("将 CloudRip 加入电池优化白名单，锁屏或切到后台时下载不被系统冻结。", "Add CloudRip to the battery optimization whitelist so downloads keep running when the screen is off or the app is in the background."),
             granted = batteryIgnored,
-            grantedText = "已加入白名单",
-            actionText = "去设置",
+            grantedText = tr("已加入白名单", "Whitelisted"),
+            actionText = tr("去设置", "Open settings"),
             onAction = { Permissions.requestIgnoreBatteryOptimizations(context) },
         )
         Spacer(Modifier.height(12.dp))
@@ -566,16 +568,16 @@ private fun PermissionPage(
         // 3) 存储权限
         PermissionCard(
             icon = Icons.Outlined.Storage,
-            title = "存储权限",
+            title = tr("存储权限", "Storage"),
             desc = if (storageRequired) {
-                "Android 9 及以下保存下载文件需要此权限，未授权无法开始使用。"
+                tr("Android 9 及以下保存下载文件需要此权限，未授权无法开始使用。", "Android 9 and below need this permission to save downloads; you can't start using the app without it.")
             } else {
-                "当前系统无需额外存储权限，下载文件保存在应用专属目录。"
+                tr("当前系统无需额外存储权限，下载文件保存在应用专属目录。", "This system needs no extra storage permission; downloads are saved in the app's own folder.")
             },
             granted = storageGranted,
-            grantedText = if (storageRequired) "已授权" else "无需授权",
+            grantedText = if (storageRequired) tr("已授权", "Granted") else tr("无需授权", "Not required"),
             actionText = if (storageRequired && !storageGranted) {
-                if (storageDenied) "去系统设置开启" else "去授权"
+                if (storageDenied) tr("去系统设置开启", "Enable in system settings") else tr("去授权", "Grant")
             } else null,
             onAction = onRequestStorage,
         )
@@ -583,9 +585,9 @@ private fun PermissionPage(
         Spacer(Modifier.height(18.dp))
         Text(
             text = if (storageRequired) {
-                "存储权限未授权前无法点击「开始使用」；其余权限授权完成后会自动显示为已开启。"
+                tr("存储权限未授权前无法点击「开始使用」；其余权限授权完成后会自动显示为已开启。", "You can't tap Get started until storage is granted; other permissions show as enabled automatically once granted.")
             } else {
-                "以上权限都可以稍后在系统设置中随时更改。"
+                tr("以上权限都可以稍后在系统设置中随时更改。", "All permissions can be changed later in system settings.")
             },
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
@@ -722,11 +724,11 @@ private fun OnboardingBottomBar(
                     border = androidx.compose.foundation.BorderStroke(1.dp, cs.outline.copy(alpha = 0.6f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface),
                 ) {
-                    Text("上一步", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("上一步", "Back"), style = MaterialTheme.typography.titleMedium)
                 }
             }
             PillButton(
-                text = if (isLast) "开始使用" else "下一步",
+                text = if (isLast) tr("开始使用", "Get started") else tr("下一步", "Next"),
                 onClick = { if (isLast) { if (finishEnabled) onFinish() } else onNext() },
                 modifier = Modifier.weight(1.4f),
                 enabled = !isLast || finishEnabled,

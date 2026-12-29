@@ -1,9 +1,11 @@
 package marin.cloudrip.util
 
+import marin.cloudrip.ui.g
+
 import java.util.Locale
 
 fun formatSize(bytes: Long): String {
-    if (bytes < 0) return "未知大小"
+    if (bytes < 0) return g("未知大小", "Unknown size")
     if (bytes < 1024) return "$bytes B"
     val units = arrayOf("KB", "MB", "GB", "TB")
     var v = bytes / 1024.0

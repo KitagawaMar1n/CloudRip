@@ -83,6 +83,7 @@ fun ShareBrowserScreen(
     val loggedIn = remember(share.platform, loginVersion) { SessionStore.isLoggedIn(share.platform) }
     val rootFid = remember(share.platform) { PanHub.rootFid(share.platform) }
     val canDownload = PanHub.supportsDownload(share.platform)
+    val loginRequired = !PanHub.anonymousDownload(share.platform)
 
     fun loadDir(fid: String) {
         loading = true
@@ -95,7 +96,7 @@ fun ShareBrowserScreen(
                     total = t
                     selected = emptySet()
                 }
-                .onFailure { error = it.message ?: "加载失败" }
+                .onFailure { error = it.message ?: g("加载失败", "Failed to load") }
             loading = false
         }
     }
@@ -121,7 +122,7 @@ fun ShareBrowserScreen(
                     loadDir(np.lastOrNull()?.first ?: rootFid)
                 }
             }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("返回", "Back"))
             }
             Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
@@ -132,7 +133,7 @@ fun ShareBrowserScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val crumbs = buildString {
-                    append("根目录")
+                    append(g("根目录", "Root"))
                     for ((_, name) in path) append(" / ").append(name)
                 }
                 Text(
@@ -145,15 +146,15 @@ fun ShareBrowserScreen(
             }
         }
 
-        if (!loggedIn) {
+        if (!loggedIn && loginRequired) {
             val canWebLogin = canDownload && share.platform != Platform.PAN123
             val bannerText = when {
                 canWebLogin ->
-                    "未登录${share.platform.label}：浏览文件不需要登录，取下载直链需要先登录账号"
+                    tr("未登录${platformName(share.platform)}：浏览文件不需要登录，取下载直链需要先登录账号", "Not signed in to ${platformName(share.platform)}: browsing needs no login, but getting a download link requires signing in")
                 share.platform == Platform.PAN123 ->
-                    "未登录 123 云盘：浏览文件不需要登录，取下载直链请到「账号」页用 123 账号密码登录"
+                    tr("未登录 123 云盘：浏览文件不需要登录，取下载直链请到「账号」页用 123 账号密码登录", "Not signed in to 123 Pan: browsing needs no login, but getting a download link requires signing in with your 123 Pan account on the Account tab")
                 else ->
-                    "未登录${share.platform.label}：浏览文件不需要登录，取下载直链需要先登录账号"
+                    tr("未登录${platformName(share.platform)}：浏览文件不需要登录，取下载直链需要先登录账号", "Not signed in to ${platformName(share.platform)}: browsing needs no login, but getting a download link requires signing in")
             }
             Surface(
                 modifier = Modifier
@@ -175,7 +176,7 @@ fun ShareBrowserScreen(
                         modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     )
                     if (canWebLogin) {
-                        TextButton(onClick = { onLogin(share.platform) }) { Text("去登录") }
+                        TextButton(onClick = { onLogin(share.platform) }) { Text(tr("去登录", "Sign in")) }
                     }
                 }
             }
@@ -186,7 +187,7 @@ fun ShareBrowserScreen(
             when {
                 loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 error != null -> Text(
-                    "加载失败：$error",
+                    tr("加载失败：$error", "Failed to load: $error"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
@@ -194,7 +195,7 @@ fun ShareBrowserScreen(
                         .padding(24.dp),
                 )
                 files.isEmpty() -> Text(
-                    "空文件夹",
+                    tr("空文件夹", "Empty folder"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center),
@@ -249,8 +250,8 @@ fun ShareBrowserScreen(
             ) {
                 Text(
                     if (selected.isEmpty()) {
-                        if (canDownload) "勾选文件后可下载（共 $total 项）" else "共 $total 项 · 当前版本仅支持浏览文件"
-                    } else "已选 ${selected.size} 个文件",
+                        if (canDownload) tr("勾选文件后可下载（共 $total 项）", "Select files to download ($total items)") else tr("共 $total 项 · 当前版本仅支持浏览文件", "$total items · this version only supports browsing")
+                    } else tr("已选 ${selected.size} 个文件", "${selected.size} selected"),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -265,7 +266,7 @@ fun ShareBrowserScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     onClick = {
                         if (!canDownload) {
-                            hint = "浏览文件不需要登录；${share.platform.label}的下载直链需要登录后转存取得，当前版本暂不支持取链"
+                            hint = g("浏览文件不需要登录；${platformNamePlain(share.platform)}的下载直链需要登录后转存取得，当前版本暂不支持取链", "Browsing needs no login; download links for ${platformNamePlain(share.platform)} require signing in and trans-saving, which this version doesn't support yet")
                             return@Button
                         }
                         val chosen = files.filter { !it.isDir && selected.contains(it.fid) }
@@ -275,6 +276,11 @@ fun ShareBrowserScreen(
                         scope.launch {
                             var okCount = 0
                             var firstErr: String? = null
+                            val multi = chosen.size > 1
+                            val gid = if (multi) "g-" + java.util.UUID.randomUUID().toString().take(8) else ""
+                            val gname = if (multi) {
+                                share.title.take(24).ifBlank { g("批量下载", "Batch download") } + g(" 等 ${chosen.size} 个文件", " and ${chosen.size - 1} more")
+                            } else ""
                             for (f in chosen) {
                                 runCatching {
                                     val link = PanHub.getDownloadUrl(share.platform, share.pwdId, share.stoken, share.passcode, f)
@@ -285,16 +291,19 @@ fun ShareBrowserScreen(
                                             size = f.size,
                                             supportsRange = true,
                                             headers = link.headers,
-                                        )
+                                            cleanupFid = link.cleanupFid,
+                                        ),
+                                        groupId = gid,
+                                        groupName = gname,
                                     )
                                 }.onSuccess { okCount++ }
-                                    .onFailure { if (firstErr == null) firstErr = it.message ?: "取链失败" }
+                                    .onFailure { if (firstErr == null) firstErr = it.message ?: g("取链失败", "Failed to get link") }
                             }
                             busy = false
                             hint = when {
-                                okCount > 0 && firstErr == null -> "已加入下载队列：$okCount 个文件"
-                                okCount > 0 -> "已加入 $okCount 个；其余失败：$firstErr"
-                                else -> "取链失败：${firstErr ?: "未知错误"}"
+                                okCount > 0 && firstErr == null -> g("已加入下载队列：$okCount 个文件", "Added to download queue: $okCount files")
+                                okCount > 0 -> g("已加入 $okCount 个；其余失败：$firstErr", "Added $okCount; others failed: $firstErr")
+                                else -> g("取链失败：${firstErr ?: "未知错误"}", "Failed to get link: ${firstErr ?: "unknown error"}")
                             }
                         }
                     },
@@ -307,7 +316,7 @@ fun ShareBrowserScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(if (busy) "取链中…" else "下载选中 (${selected.size})")
+                    Text(if (busy) tr("取链中…", "Getting links…") else tr("下载选中 (${selected.size})", "Download selected (${selected.size})"))
                 }
             }
         }

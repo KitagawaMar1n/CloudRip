@@ -1,5 +1,7 @@
 package marin.cloudrip.core
 
+import marin.cloudrip.ui.g
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +78,7 @@ object UpdateChecker {
     suspend fun fetchLatest(repo: String = DEFAULT_REPO): Result<Release> = withContext(Dispatchers.IO) {
         runCatching {
             val r = normalizeRepo(repo)
-            if (!r.contains('/')) throw IOException("仓库格式应为 owner/repo")
+            if (!r.contains('/')) throw IOException(g("仓库格式应为 owner/repo", "Repository should be in owner/repo format"))
             val req = Request.Builder()
                 .url("https://api.github.com/repos/$r/releases/latest")
                 .header("Accept", "application/vnd.github+json")
@@ -84,14 +86,14 @@ object UpdateChecker {
                 .build()
             client.newCall(req).execute().use { resp ->
                 when (resp.code) {
-                    404 -> throw IOException("仓库 $r 不存在或还没有 Release（404）")
-                    403 -> throw IOException("GitHub API 限流（403），请稍后再试")
+                    404 -> throw IOException(g("仓库 $r 不存在或还没有 Release（404）", "Repository $r does not exist or has no release yet (404)"))
+                    403 -> throw IOException(g("GitHub API 限流（403），请稍后再试", "GitHub API rate limited (403), please try again later"))
                 }
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                val body = resp.body?.string() ?: throw IOException("响应为空")
+                val body = resp.body?.string() ?: throw IOException(g("响应为空", "Empty response"))
                 val o = JSONObject(body)
                 val tag = o.optString("tag_name", "").trim()
-                if (tag.isEmpty()) throw IOException("Release 缺少版本号")
+                if (tag.isEmpty()) throw IOException(g("Release 缺少版本号", "Release is missing a version tag"))
                 var apk: String? = null
                 val assets = o.optJSONArray("assets")
                 if (assets != null) {

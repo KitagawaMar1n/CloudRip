@@ -1,5 +1,7 @@
 package marin.cloudrip.core
 
+import marin.cloudrip.ui.g
+
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -202,22 +204,22 @@ object Pan139Api {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             val json = runCatching { parseResponse(text) }.getOrElse {
-                throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
             }
             val resultCode = json.optString("resultCode")
             if (resultCode.isNotBlank() && resultCode != "0") {
                 val desc = json.optString("desc")
                 throw PanException(
                     when {
-                        desc.contains("提取码") || desc.contains("密码") || resultCode == "9188" -> "提取码不正确，请检查后重试"
-                        desc.contains("过期") || desc.contains("失效") || desc.contains("不存在") -> "分享不存在或已失效"
+                        desc.contains("提取码") || desc.contains("密码") || resultCode == "9188" -> g("提取码不正确，请检查后重试", "Incorrect passcode, please check and try again")
+                        desc.contains("过期") || desc.contains("失效") || desc.contains("不存在") -> g("分享不存在或已失效", "Share does not exist or has expired")
                         desc.isNotBlank() -> desc
-                        else -> "接口返回错误（$resultCode）"
+                        else -> g("接口返回错误（$resultCode）", "API returned error ($resultCode)")
                     }
                 )
             }
             if (!json.optBoolean("success", true)) {
-                throw PanException(json.optString("desc").ifBlank { "接口返回错误" })
+                throw PanException(json.optString("desc").ifBlank { g("接口返回错误", "API returned error") })
             }
             return json
         }
@@ -231,7 +233,7 @@ object Pan139Api {
                 out.add(
                     PanFile(
                         fid = o.optString("caID"),
-                        name = o.optString("caName").ifBlank { "未命名" },
+                        name = o.optString("caName").ifBlank { g("未命名", "Unnamed") },
                         size = 0L,
                         isDir = true,
                         fidToken = "",
@@ -245,7 +247,7 @@ object Pan139Api {
                 out.add(
                     PanFile(
                         fid = o.optString("coID"),
-                        name = o.optString("coName").ifBlank { "未命名" },
+                        name = o.optString("coName").ifBlank { g("未命名", "Unnamed") },
                         size = o.optLong("coSize", 0L),
                         isDir = o.optInt("coType", 1) == 2,
                         fidToken = "",
@@ -258,11 +260,11 @@ object Pan139Api {
 
     suspend fun resolve(linkId: String, passcode: String): PanApi.ShareData = withContext(Dispatchers.IO) {
         val json = listSync(linkId, passcode, "root")
-        val data = json.optJSONObject("data") ?: throw PanException("返回数据为空")
+        val data = json.optJSONObject("data") ?: throw PanException(g("返回数据为空", "Empty response data"))
         val files = parseFiles(data)
         PanApi.ShareData(
             stoken = "",
-            title = data.optString("lkName").ifBlank { "139 网盘分享" },
+            title = data.optString("lkName").ifBlank { g("139 网盘分享", "139 Drive share") },
             files = files,
             total = files.size,
         )
@@ -282,7 +284,7 @@ object Pan139Api {
         withContext(Dispatchers.IO) {
             val authorization = authorizationOf(cookie)
             if (authorization.isNullOrBlank()) {
-                throw PanException("139 云盘登录态缺少 authorization，请到「账号」页重新粘贴 Cookie")
+                throw PanException(g("139 云盘登录态缺少 authorization，请到「账号」页重新粘贴 Cookie", "139 Drive login is missing authorization; paste the Cookie again on the Account tab"))
             }
             val account = accountOf(cookie)
             val reqV3 = JSONObject()
@@ -309,7 +311,7 @@ object Pan139Api {
             client.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 val json = runCatching { parseResponse(text) }.getOrElse {
-                    throw PanException("服务器返回异常（HTTP ${resp.code}）")
+                    throw PanException(g("服务器返回异常（HTTP ${resp.code}）", "Server returned an error (HTTP ${resp.code})"))
                 }
                 val resultCode = json.optString("resultCode")
                 if (resultCode.isNotBlank() && resultCode != "0") {
@@ -317,14 +319,14 @@ object Pan139Api {
                     throw PanException(
                         when {
                             resultCode == "200000401" || desc.contains("鉴权") ->
-                                "需要登录 139 云盘账号后才能取直链（到「账号」页粘贴 Cookie）"
+                                g("需要登录 139 云盘账号后才能取直链（到「账号」页粘贴 Cookie）", "Sign in to your 139 Drive account to get a direct link (paste the Cookie on the Account tab)")
                             desc.isNotBlank() -> desc
-                            else -> "取下载链接失败（$resultCode）"
+                            else -> g("取下载链接失败（$resultCode）", "Failed to get download URL ($resultCode)")
                         }
                     )
                 }
                 val url = json.optJSONObject("data")?.optString("redrUrl").orEmpty()
-                if (url.isBlank()) throw PanException("没有拿到下载地址")
+                if (url.isBlank()) throw PanException(g("没有拿到下载地址", "No download URL returned"))
                 PanApi.DownloadLink(
                     url = url,
                     headers = mapOf(
