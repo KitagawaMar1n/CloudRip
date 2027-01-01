@@ -452,7 +452,11 @@ private fun CardActionButton(
 private fun statusLine(t: DownloadTask): String {
     val size = if (t.totalBytes > 0) "${formatSize(t.downloaded)} / ${formatSize(t.totalBytes)}"
     else formatSize(t.downloaded)
-    val kind = if (t.magnet) g("磁力 · ", "Magnet · ") else ""
+    val kind = when {
+        t.magnet -> g("磁力 · ", "Magnet · ")
+        t.engineId.isNotBlank() -> "Gopeed · "
+        else -> ""
+    }
     return when (t.status) {
         TaskStatus.QUEUED -> kind + g("排队中 · $size", "Queued · $size")
         TaskStatus.RUNNING -> kind + g("下载中 · $size", "Downloading · $size")
@@ -471,7 +475,7 @@ private fun runningInfo(t: DownloadTask): String {
         val remainSec = (t.totalBytes - t.downloaded) / t.speed
         parts.add(g("剩余 ${formatDuration(remainSec)}", "${formatDuration(remainSec)} left"))
     }
-    if (t.magnet) {
+    if (t.magnet || t.engineId.isNotBlank()) {
         parts.add(g("Gopeed 内核", "Gopeed core"))
     } else {
         val threadCount = if (t.segments.isNotEmpty()) t.segments.size else 1

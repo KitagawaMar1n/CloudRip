@@ -67,6 +67,7 @@ import marin.cloudrip.util.formatSize
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen() {
+    var engine by remember { mutableStateOf(DownloadEngine.engine) }
     var threads by remember { mutableIntStateOf(DownloadEngine.threadsPerTask) }
     var wifiOnly by remember { mutableStateOf(DownloadEngine.wifiOnly) }
     var baiduP2p by remember { mutableStateOf(DownloadEngine.baiduP2p) }
@@ -175,6 +176,52 @@ fun SettingsScreen() {
 
         SectionLabel(tr("下载", "Downloads"))
         SettingCard {
+            Text(tr("下载引擎", "Download engine"), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = engine == DownloadEngine.Engine.BUILTIN,
+                    onClick = {
+                        engine = DownloadEngine.Engine.BUILTIN
+                        DownloadEngine.setEngine(context, DownloadEngine.Engine.BUILTIN)
+                    },
+                    label = { Text(tr("内置下载器", "Built-in")) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                )
+                FilterChip(
+                    selected = engine == DownloadEngine.Engine.GOPEED,
+                    onClick = {
+                        if (!GopeedEngine.isInstalled(context)) {
+                            Toast.makeText(
+                                context,
+                                g("请先在下方「磁力 / BT 引擎」导入 Gopeed 内核", "Import the Gopeed core under Magnet / BT engine first"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            engine = DownloadEngine.Engine.GOPEED
+                            DownloadEngine.setEngine(context, DownloadEngine.Engine.GOPEED)
+                        }
+                    },
+                    label = { Text(tr("Gopeed 引擎", "Gopeed")) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                )
+            }
+            Text(
+                tr("Gopeed 引擎接管普通 HTTP 直链与磁力 / BT 下载；HLS、B 站 DASH 合轨、百度 P2P 仍走内置下载器。切换后对之后新建的任务生效。", "Gopeed handles regular HTTP links plus magnet / BT; HLS, Bilibili DASH merging and Baidu P2P still use the built-in downloader. Applies to new tasks."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +327,7 @@ fun SettingsScreen() {
                         selected = threads == n,
                         onClick = {
                             threads = n
-                            DownloadEngine.threadsPerTask = n
+                            DownloadEngine.setThreadsSetting(n)
                         },
                         label = { Text("$n") },
                         shape = MaterialTheme.shapes.small,
@@ -309,7 +356,7 @@ fun SettingsScreen() {
                         selected = concurrent == n,
                         onClick = {
                             concurrent = n
-                            DownloadEngine.maxConcurrent = n
+                            DownloadEngine.setConcurrentSetting(n)
                         },
                         label = { Text("$n") },
                         shape = MaterialTheme.shapes.small,
@@ -593,14 +640,19 @@ fun SettingsScreen() {
                 }
                 FilledTonalButton(
                     onClick = {
+                        // 有缓存先秒开，再后台拉最新内容覆盖
+                        val cached = Announcement.cached(context)
+                        if (!cached.isNullOrBlank()) announcementText = cached
                         scope.launch {
                             val text = Announcement.fetchOrCached(context, UpdateChecker.repo(context))
                             if (text.isNullOrBlank()) {
-                                Toast.makeText(
-                                    context,
-                                    g("公告加载失败，请检查网络", "Failed to load announcement; check your network"),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                if (cached.isNullOrBlank()) {
+                                    Toast.makeText(
+                                        context,
+                                        g("公告加载失败，请检查网络", "Failed to load announcement; check your network"),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
                             } else {
                                 announcementText = text
                             }

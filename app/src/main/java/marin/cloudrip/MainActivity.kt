@@ -243,8 +243,11 @@ private fun AppRootInner(sharedText: MutableStateFlow<String?>, deepTab: Mutable
     var announcement by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val repo = UpdateChecker.repo(ctx)
+        // 有本地缓存且未读：立刻弹出，不必等网络
+        val cached = Announcement.cached(ctx)
+        if (!cached.isNullOrBlank() && Announcement.isNew(ctx, cached)) announcement = cached
         val text = Announcement.fetchOrCached(ctx, repo) ?: return@LaunchedEffect
-        if (Announcement.isNew(ctx, text)) announcement = text
+        if (Announcement.isNew(ctx, text) && text != cached) announcement = text
     }
     LaunchedEffect(Unit) {
         if (!UpdateChecker.autoCheck(ctx)) return@LaunchedEffect

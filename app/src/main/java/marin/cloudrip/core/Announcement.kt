@@ -2,16 +2,26 @@ package marin.cloudrip.core
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * 公告：从更新仓库的 `main` 分支读取 `ANNOUNCEMENT.md`。
- * 主源 raw.githubusercontent.com，失败时依次回退 jsDelivr / Fastly jsDelivr / GitHub Contents API，
- * 并缓存最后一次成功拉取的内容（断网时仍可展示）。同一份内容只弹一次（按内容 SHA-1 记录）。
+ * 四个源（raw.githubusercontent.com / jsDelivr / Fastly jsDelivr / GitHub Contents API）**并行竞速**，
+ * 谁先成功用谁，其余请求立即取消（总耗时上限约 5 秒，不再逐个超时等待）；
+ * 成功内容缓存到本地，断网时回退缓存；同一份内容只弹一次（按内容 SHA-1 记录）。
  */
 object Announcement {
     private const val PREFS = "cloudrip_announce"
@@ -20,8 +30,9 @@ object Announcement {
     private const val FILE = "ANNOUNCEMENT.md"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(5, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -32,38 +43,55 @@ object Announcement {
             .joinToString("") { "%02x".format(it) }
     }.getOrDefault(text.length.toString())
 
-    private fun fetchOne(url: String, accept: String? = null): String? = runCatching {
+    /** 异步拉取单个源；被取消（已有其它源抢先成功）时立刻取消 OkHttp 请求 */
+    private suspend fun fetchOne(url: String, accept: String? = null): String? = suspendCancellableCoroutine { cont ->
         val b = Request.Builder().url(url).header("User-Agent", "CloudRip")
         if (accept != null) b.header("Accept", accept)
-        client.newCall(b.build()).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string()?.trim().orEmpty()
-            if (body.isEmpty() || body.startsWith("404")) null else body
-        }
-    }.getOrNull()
+        val call = client.newCall(b.build())
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resume(null)
+            }
 
-    /** 拉取公告正文（带多源回退 + 本地缓存）；没有公告 / 网络失败返回 null */
-    suspend fun fetch(repo: String): String? = withContext(Dispatchers.IO) {
+            override fun onResponse(call: Call, response: Response) {
+                val body = runCatching {
+                    response.use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val text = resp.body?.string()?.trim().orEmpty()
+                        if (text.isEmpty() || text.startsWith("404")) null else text
+                    }
+                }.getOrNull()
+                if (cont.isActive) cont.resume(body)
+            }
+        })
+    }
+
+    /** 并行拉取公告正文（首个成功即返回）；没有公告 / 全部失败返回 null */
+    suspend fun fetch(repo: String): String? {
         val urls = listOf(
             "https://raw.githubusercontent.com/$repo/main/$FILE" to null,
             "https://cdn.jsdelivr.net/gh/$repo@main/$FILE" to null,
             "https://fastly.jsdelivr.net/gh/$repo@main/$FILE" to null,
             "https://api.github.com/repos/$repo/contents/$FILE?ref=main" to "application/vnd.github.raw",
         )
-        for ((url, accept) in urls) {
-            val body = fetchOne(url, accept)
-            if (!body.isNullOrBlank()) return@withContext body
-        }
-        null
+        return channelFlow {
+            for ((url, accept) in urls) {
+                launch(Dispatchers.IO) {
+                    val body = fetchOne(url, accept)
+                    if (!body.isNullOrBlank()) send(body)
+                }
+            }
+        }.firstOrNull()
     }
 
     /** 上次成功拉取的公告缓存（无缓存返回 null） */
     fun cached(ctx: Context): String? =
         prefs(ctx).getString(KEY_CACHE, null)?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** 自动拉取入口：先走网络，失败回退缓存；成功后更新缓存 */
+    /** 自动拉取入口：先走网络（总超时兜底），失败回退缓存；成功后更新缓存 */
     suspend fun fetchOrCached(ctx: Context, repo: String): String? {
-        val fresh = fetch(repo)
+        val fresh = withTimeoutOrNull(5500) { fetch(repo) }
         if (!fresh.isNullOrBlank()) {
             prefs(ctx).edit().putString(KEY_CACHE, fresh).apply()
             return fresh

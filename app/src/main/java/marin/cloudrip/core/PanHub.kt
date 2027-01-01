@@ -4,13 +4,14 @@ import marin.cloudrip.ui.g
 import marin.cloudrip.ui.platformNamePlain
 
 /**
- * 网盘解析中枢：除夸克/UC 外的平台（迅雷、百度、123、139、115、蓝奏云、蓝奏优享、光鸭云盘）统一在这里分派。
+ * 网盘解析中枢：夸克/UC（委托 PanApi）与迅雷、百度、123、139、115、蓝奏云、蓝奏优享、光鸭云盘统一在这里分派。
  * ShareBrowserScreen 只调这几个函数，不关心各平台协议差异。
  */
 object PanHub {
 
     /** 各平台的分享 ID 提取（蓝奏云比较特殊：整个规范化 URL 当 pwdId，页面解析需要它） */
     fun pwdIdOf(platform: Platform, url: String): String? = when (platform) {
+        Platform.QUARK, Platform.UC -> PanApi.pwdIdOf(platform, url)
         Platform.XUNLEI ->
             Regex("pan\\.xunlei\\.com/s/([A-Za-z0-9_-]+)").find(url)?.groupValues?.get(1)
         Platform.BAIDU ->
@@ -45,6 +46,7 @@ object PanHub {
 
     /** 各平台「根目录」的 fid 表示 */
     fun rootFid(platform: Platform): String = when (platform) {
+        Platform.QUARK, Platform.UC -> "0"
         Platform.PAN123 -> "0"
         Platform.C139 -> "root"
         Platform.BAIDU -> "/"
@@ -54,7 +56,7 @@ object PanHub {
 
     /** 取下载直链：当前已接入的平台全部支持取链 */
     fun supportsDownload(platform: Platform): Boolean = when (platform) {
-        Platform.PAN123, Platform.C139, Platform.XUNLEI, Platform.BAIDU,
+        Platform.QUARK, Platform.UC, Platform.PAN123, Platform.C139, Platform.XUNLEI, Platform.BAIDU,
         Platform.PAN115, Platform.LANZOU, Platform.ILANZOU, Platform.GUANGYA -> true
         else -> false
     }
@@ -66,6 +68,7 @@ object PanHub {
     /** 解析根目录：返回 stoken/title/文件列表 */
     suspend fun resolve(platform: Platform, pwdId: String, passcode: String): PanApi.ShareData =
         when (platform) {
+            Platform.QUARK, Platform.UC -> PanApi.resolveShare(platform, pwdId, passcode)
             Platform.XUNLEI -> XunleiApi.resolve(pwdId, passcode)
             Platform.BAIDU -> BaiduApi.resolve(pwdId, passcode, SessionStore.cookie(Platform.BAIDU).orEmpty())
             Platform.PAN123 -> Pan123Api.resolve(pwdId, passcode)
@@ -85,6 +88,7 @@ object PanHub {
         passcode: String,
         fid: String,
     ): Pair<List<PanFile>, Int> = when (platform) {
+        Platform.QUARK, Platform.UC -> PanApi.listAll(platform, pwdId, stoken, fid.ifBlank { "0" })
         Platform.PAN123 -> Pan123Api.listAll(pwdId, passcode, fid.ifBlank { "0" })
         Platform.C139 -> Pan139Api.listAll(pwdId, passcode, fid.ifBlank { "root" })
         Platform.XUNLEI -> {
@@ -124,6 +128,7 @@ object PanHub {
         passcode: String,
         file: PanFile,
     ): PanApi.DownloadLink = when (platform) {
+        Platform.QUARK, Platform.UC -> PanApi.getDownloadUrl(platform, pwdId, stoken, file)
         Platform.PAN123 -> {
             val token = SessionStore.cookie(Platform.PAN123).orEmpty()
             Pan123Api.downloadUrl(pwdId, file, token)

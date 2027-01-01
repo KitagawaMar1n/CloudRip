@@ -91,6 +91,34 @@ object DownloadEngine {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
+    /** 通用下载引擎：内置 Range 分片下载器 / Gopeed 内核（普通 HTTP 直链与磁力/BT） */
+    enum class Engine(val value: String) { BUILTIN("builtin"), GOPEED("gopeed") }
+
+    @Volatile
+    var engine: Engine = Engine.BUILTIN
+        private set
+
+    /** 切换通用下载引擎；Gopeed 需要先导入内核，未安装时返回 false 且不改设置 */
+    fun setEngine(context: Context, value: Engine): Boolean {
+        if (value == Engine.GOPEED && !GopeedEngine.isInstalled(context)) return false
+        engine = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("download_engine", value.value).commit()
+        return true
+    }
+
+    /** 保存单任务分片并发数（同步落盘，避免进程被杀来不及 apply） */
+    fun setThreadsSetting(n: Int) {
+        threadsPerTask = n.coerceIn(1, 16)
+        persistPrefs()
+    }
+
+    /** 保存同时下载任务数 */
+    fun setConcurrentSetting(n: Int) {
+        maxConcurrent = n.coerceIn(1, 5)
+        persistPrefs()
+    }
+
     /** 同时进行的任务数（排队中的按加入顺序补位） */
     var maxConcurrent: Int = 2
         set(value) {
@@ -166,11 +194,18 @@ object DownloadEngine {
         dir = File(base, "CloudRip").apply { mkdirs() }
         tasksFile = File(app.filesDir, "tasks.json")
         val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        loadingPrefs = true
         maxConcurrent = sp.getInt("max_concurrent", 2)
         threadsPerTask = sp.getInt("threads", 8)
+        engine = when (sp.getString("download_engine", Engine.BUILTIN.value)) {
+            Engine.GOPEED.value -> Engine.GOPEED
+            else -> Engine.BUILTIN
+        }
+        loadingPrefs = false
         wifiOnly = sp.getBoolean("wifi_only", false)
         baiduP2p = sp.getBoolean("baidu_p2p", true)
         GopeedEngine.syncInstalledState(app)
+        if (engine == Engine.GOPEED && !GopeedEngine.isInstalled(app)) engine = Engine.BUILTIN
         taskDao = AppDatabase.get(app).downloadTaskDao()
         load()
         // 网络恢复（如从蜂窝切回 Wi-Fi）时自动调度排队的任务
@@ -190,12 +225,18 @@ object DownloadEngine {
         }
     }
 
+    /** init 加载偏好期间不写回，避免默认值覆盖已保存的设置 */
+    @Volatile
+    private var loadingPrefs = false
+
     private fun persistPrefs() {
+        if (loadingPrefs) return
         val c = appCtx ?: return
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt("max_concurrent", maxConcurrent)
             .putInt("threads", threadsPerTask)
-            .apply()
+            .putString("download_engine", engine.value)
+            .commit()
     }
 
     fun saveDirPath(): String = if (::dir.isInitialized) dir.absolutePath else ""
@@ -301,8 +342,8 @@ object DownloadEngine {
         }
         _tasks.update { list -> list.filterNot { it.id == id } }
         runCatching { partFile(id).delete() }
-        // 磁力任务：同时通知内核删任务（未完成的下载随之停止；已完成文件已导出，不受影响）
-        if (task != null && task.magnet && task.engineId.isNotBlank()) {
+        // Gopeed 引擎任务（磁力/BT 或普通 HTTP 走 Gopeed）：同时通知内核删任务（未完成下载随之停止）
+        if (task != null && task.engineId.isNotBlank()) {
             val engineId = task.engineId
             scope.launch {
                 withContext(Dispatchers.IO) { runCatching { GopeedEngine.deleteTask(engineId) } }
@@ -348,8 +389,12 @@ object DownloadEngine {
             ticker = launch { tickerLoop(id, rt) }
 
             val segmented = task.totalBytes > 0 && task.supportsRange && task.segments.isNotEmpty()
-            if (task.magnet) {
-                runMagnet(id, rt)
+            val ctx0 = appCtx
+            val gopeedEligible = !task.hls && task.mergeAudioUrl.isBlank() && !BaiduP2pSpec.isP2p(task.url)
+            val useGopeed = task.magnet || task.engineId.isNotBlank() ||
+                (engine == Engine.GOPEED && gopeedEligible && ctx0 != null && GopeedEngine.isInstalled(ctx0))
+            if (useGopeed) {
+                runGopeed(id, rt, task)
             } else if (task.mergeAudioUrl.isNotBlank()) {
                 runDashMerge(id, rt)
             } else if (task.hls) {
@@ -978,17 +1023,20 @@ object DownloadEngine {
         }
     }
 
-    // ------------------------------------------------------------------ 磁力 / BT（Gopeed 内核）
+    // ------------------------------------------------------------------ Gopeed 内核（磁力 / BT 与通用 HTTP）
 
     /**
-     * 磁力任务主循环：内核建任务（或续传已有任务）→ 每 700ms 轮询一次运行态回写进度 →
-     * 完成后读任务详情拿真实种子名并导出成品。暂停/删除由 [pause]/[remove] 置位，循环里转发给内核。
+     * Gopeed 任务主循环（磁力/BT 与普通 HTTP 直链共用）：确保内核已启动 → 建任务（或续传已有任务）→
+     * 每 700ms 轮询运行态回写进度 → 完成后读任务详情拿真实名字并导出成品。
+     * 暂停/删除由 [pause]/[remove] 置位，循环里转发给内核。
      */
-    private suspend fun runMagnet(id: String, rt: Runtime) {
+    private suspend fun runGopeed(id: String, rt: Runtime, task: DownloadTask) {
         val ctx = appCtx ?: throw IOException(g("应用上下文不可用", "App context unavailable"))
-        var task = get(id) ?: return
         if (!GopeedEngine.isInstalled(ctx)) {
-            throw IOException(g("未安装磁力/BT 内核，请先到「设置 → 磁力 / BT 引擎」安装内核", "Magnet / BT core is not installed. Install it in Settings → Magnet / BT engine first"))
+            throw IOException(
+                if (task.magnet) g("未安装磁力/BT 内核，请先到「设置 → 磁力 / BT 引擎」安装内核", "Magnet / BT core is not installed. Install it in Settings → Magnet / BT engine first")
+                else g("未安装 Gopeed 内核，请先到「设置 → 磁力 / BT 引擎」导入内核，或切回内置下载器", "Gopeed core is not installed. Import it in Settings → Magnet / BT engine, or switch back to the built-in downloader")
+            )
         }
         val engineDir = dir
         engineDir.mkdirs()
@@ -1002,17 +1050,22 @@ object DownloadEngine {
                     url = task.url,
                     saveDir = engineDir,
                     headers = task.headers,
-                    connections = 0, // 磁力不吃 HTTP 分片并发参数
-                    name = "",       // 元数据到手前没有名字，交给内核按种子命名
+                    connections = if (task.magnet) 0 else threadsPerTask.coerceIn(1, 16),
+                    name = if (task.magnet) "" else task.fileName,
                     labels = mapOf("cloudripTaskId" to id),
                 )
             }
-            Log.d("DownloadEngine", "磁力任务已在内核创建：task=$id engineId=$engineId")
+            Log.d("DownloadEngine", "Gopeed 任务已在内核创建：task=$id engineId=$engineId magnet=${task.magnet}")
             update(id) { it.copy(engineId = engineId) }
             persist()
         } else {
-            // 续传：让内核把该任务继续跑（内核重启后任务可能是 pause 状态）
-            withContext(Dispatchers.IO) { runCatching { GopeedEngine.continueTask(engineId) } }
+            // 续传：先确保内核已启动（冷启动后引擎状态是 INSTALLED），再让内核继续该任务
+            withContext(Dispatchers.IO) {
+                if (GopeedEngine.state.value != GopeedEngine.State.RUNNING) {
+                    GopeedEngine.start(ctx, engineDir)
+                }
+                runCatching { GopeedEngine.continueTask(engineId) }
+            }
         }
 
         var misses = 0
@@ -1040,10 +1093,13 @@ object DownloadEngine {
             misses = 0
             when (status.status) {
                 "done" -> {
-                    completeMagnet(id, rt, engineId, status.total)
+                    completeGopeed(id, rt, engineId, status.total)
                     return
                 }
-                "error" -> throw IOException(g("内核下载失败（磁力任务）", "Core download failed (magnet task)"))
+                "error" -> throw IOException(
+                    if (task.magnet) g("内核下载失败（磁力任务）", "Core download failed (magnet task)")
+                    else g("Gopeed 内核下载失败", "Gopeed core download failed")
+                )
                 "pause" -> {
                     rt.paused = true
                     return
@@ -1063,8 +1119,8 @@ object DownloadEngine {
         }
     }
 
-    /** 磁力任务完成：读内核详情拿真实种子名 → 落盘核对 → 单个文件导出到公共下载目录 / 文件夹按目录树导出 */
-    private suspend fun completeMagnet(id: String, rt: Runtime, engineId: String, total: Long) {
+    /** Gopeed 任务完成：读内核详情拿真实名字 → 落盘核对 → 单个文件导出到公共下载目录 / 文件夹按目录树导出 */
+    private suspend fun completeGopeed(id: String, rt: Runtime, engineId: String, total: Long) {
         val ctx = appCtx ?: return
         val task = get(id) ?: return
         val detail = withContext(Dispatchers.IO) {
@@ -1072,7 +1128,9 @@ object DownloadEngine {
         }
         val rawName = detail?.name?.takeIf { it.isNotBlank() } ?: task.fileName
         val realName = Parser.sanitizeFileName(rawName)
-        val local = File(dir, rawName)
+        val local = File(dir, rawName).takeIf { it.exists() }
+            ?: File(dir, task.fileName).takeIf { it.exists() }
+            ?: File(dir, rawName)
         var saved = local.absolutePath
         var exportedFiles = 0
         if (local.exists()) {
@@ -1093,7 +1151,7 @@ object DownloadEngine {
             local.isFile -> local.length()
             else -> rt.downloaded.get()
         }
-        Log.d("DownloadEngine", "磁力任务完成：task=$id name=$realName size=$size folder=${local.isDirectory} exported=$exportedFiles")
+        Log.d("DownloadEngine", "Gopeed 任务完成：task=$id name=$realName size=$size folder=${local.isDirectory} exported=$exportedFiles magnet=${task.magnet}")
         update(id) {
             it.copy(
                 status = TaskStatus.DONE,

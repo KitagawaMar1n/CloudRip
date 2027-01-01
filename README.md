@@ -1,6 +1,6 @@
 # CloudRip
 
-> 当前版本：**1.0.0**（versionCode 11）
+> 当前版本：**1.0.1**（versionCode 12）
 
 CloudRip 是一个 Android 原生网盘分享链接解析与多线程下载工具（包名 `marin.cloudrip`），使用 Kotlin + Jetpack Compose（Material 3 Expressive）独立实现。
 
